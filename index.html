@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Navigation App (OpenStreetMap) | Brahmneet Singh</title>
+
+<!-- Leaflet & Routing CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
+
+<style>
+  body {
+    margin: 0;
+    font-family: "Poppins", sans-serif;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  header {
+    background-color: #0078ff;
+    color: white;
+    padding: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  header input {
+    flex: 1;
+    padding: 8px;
+    border: none;
+    border-radius: 4px;
+  }
+  header button {
+    background-color: white;
+    color: #0078ff;
+    border: none;
+    border-radius: 4px;
+    padding: 8px 12px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  main { flex: 1; display: flex; }
+  #map { flex: 3; height: 100%; }
+  #side-panel {
+    flex: 1;
+    background: #f4f4f4;
+    padding: 10px;
+    overflow-y: auto;
+    border-left: 2px solid #ddd;
+  }
+  #side-panel h2 { color: #0078ff; margin-top: 0; }
+  #side-panel input, #side-panel button { width: 100%; margin-bottom: 8px; }
+  footer {
+    background: #0078ff;
+    color: white;
+    padding: 10px;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  footer button {
+    background: white;
+    color: #0078ff;
+    border: none;
+    border-radius: 5px;
+    padding: 8px 12px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  #saved-places ul { list-style: none; padding: 0; margin: 0; }
+  #saved-places li {
+    padding: 6px 0;
+    border-bottom: 1px solid #ddd;
+    cursor: pointer;
+  }
+  @media (max-width: 768px) {
+    main { flex-direction: column; }
+    #side-panel { border-left: none; border-top: 2px solid #ddd; height: 260px; }
+  }
+</style>
+</head>
+
+<body>
+<header>
+  <h2>Navigation App</h2>
+  <input id="search-box" type="text" placeholder="Search place..." />
+  <button id="search-btn">Search</button>
+</header>
+
+<main>
+  <div id="map"></div>
+  <div id="side-panel">
+    <h2>Directions</h2>
+    <input id="origin" placeholder="Origin" />
+    <input id="destination" placeholder="Destination" />
+    <button id="route-btn">Get Route</button>
+    <div id="route-info"></div>
+
+    <h2>Saved Places</h2>
+    <div id="saved-places"><ul id="places-list"></ul></div>
+  </div>
+</main>
+
+<footer>
+  <button id="locate-btn">📍 My Location</button>
+  <button id="save-btn">⭐ Save Current</button>
+  <button id="clear-btn">🗑 Clear Route</button>
+</footer>
+
+<!-- Leaflet JS & Routing -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.min.js"></script>
+
+<script>
+let map, marker, routingControl;
+let currentPos = null;
+
+function initMap() {
+  map = L.map('map').setView([30.7333, 76.7794], 13); // Chandigarh default
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors'
+  }).addTo(map);
+
+  marker = L.marker([30.7333, 76.7794]).addTo(map).bindPopup("You are here");
+
+  document.getElementById("locate-btn").onclick = getLocation;
+  document.getElementById("route-btn").onclick = showRoute;
+  document.getElementById("clear-btn").onclick = clearRoute;
+  document.getElementById("save-btn").onclick = savePlace;
+  document.getElementById("search-btn").onclick = searchPlace;
+
+  loadSavedPlaces();
+}
+
+function getLocation() {
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(pos => {
+      currentPos = [pos.coords.latitude, pos.coords.longitude];
+      map.setView(currentPos, 15);
+      marker.setLatLng(currentPos).bindPopup("My Location").openPopup();
+    }, ()=>alert("Location permission denied"));
+  } else alert("Geolocation not supported");
+}
+
+function searchPlace() {
+  const query = document.getElementById("search-box").value.trim();
+  if (!query) return;
+  fetch(https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)})
+    .then(res=>res.json())
+    .then(data=>{
+      if (data.length>0) {
+        const p = data[0];
+        const coords = [parseFloat(p.lat), parseFloat(p.lon)];
+        map.setView(coords, 15);
+        marker.setLatLng(coords).bindPopup(p.display_name).openPopup();
+      } else alert("Place not found");
+    });
+}
+
+function showRoute() {
+  const origin = document.getElementById("origin").value;
+  const dest = document.getElementById("destination").value;
+  if (!origin || !dest) return alert("Enter both origin and destination");
+  fetch(https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(origin)})
+  .then(r=>r.json()).then(oData=>{
+    if(!oData[0]) return alert("Origin not found");
+    fetch(https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(dest)})
+    .then(r=>r.json()).then(dData=>{
+      if(!dData[0]) return alert("Destination not found");
+      const o=[oData[0].lat,oData[0].lon], d=[dData[0].lat,dData[0].lon];
+      if(routingControl) map.removeControl(routingControl);
+      routingControl=L.Routing.control({
+        waypoints:[L.latLng(o[0],o[1]),L.latLng(d[0],d[1])],
+        routeWhileDragging:true,
+        showAlternatives:true,
+        geocoder:L.Control.Geocoder?.nominatim()
+      }).addTo(map);
+    });
+  });
+}
+
+function clearRoute(){
+  if(routingControl){ map.removeControl(routingControl); routingControl=null; }
+}
+
+function savePlace(){
+  if(!marker.getLatLng()) return alert("No location selected");
+  const name=prompt("Enter name for this place:");
+  if(!name) return;
+  const p=marker.getLatLng();
+  const places=JSON.parse(localStorage.getItem("savedPlaces")||"[]");
+  places.push({name:name,lat:p.lat,lng:p.lng});
+  localStorage.setItem("savedPlaces",JSON.stringify(places));
+  loadSavedPlaces();
+}
+
+function loadSavedPlaces(){
+  const list=document.getElementById("places-list");
+  list.innerHTML="";
+  const places=JSON.parse(localStorage.getItem("savedPlaces")||"[]");
+  places.forEach((p,i)=>{
+    const li=document.createElement("li");
+    li.textContent=p.name;
+    li.onclick=()=>{
+      map.setView([p.lat,p.lng],15);
+      marker.setLatLng([p.lat,p.lng]).bindPopup(p.name).openPopup();
+    };
+    list.appendChild(li);
+  });
+}
+
+window.onload = initMap;
+</script>
+</body>
+</html>
