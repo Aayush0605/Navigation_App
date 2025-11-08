@@ -10,50 +10,54 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
 
 <style>
+  :root{
+    --brand:#0078ff; --bg:#f7f7fb; --card:#fff; --text:#121826; --muted:#6b7280;
+  }
+  *{box-sizing:border-box}
   body {
     margin: 0;
-    font-family: "Poppins", sans-serif;
+    font-family: "Poppins", system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
     display: flex;
     flex-direction: column;
     height: 100vh;
+    color: var(--text);
+    background: var(--bg);
   }
   header {
-    background-color: #0078ff;
+    background: var(--brand);
     color: white;
     padding: 10px;
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
     gap: 8px;
-    flex-wrap: wrap;
+    align-items: center;
   }
-  header input {
-    flex: 1;
-    padding: 8px;
+  header h2{margin:0}
+  .search-wrap{display:flex; gap:8px; align-items:center}
+  header input, header button {
     border: none;
-    border-radius: 4px;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-weight: 600;
   }
-  header button {
-    background-color: white;
-    color: #0078ff;
-    border: none;
-    border-radius: 4px;
-    padding: 8px 12px;
-    font-weight: bold;
-    cursor: pointer;
-  }
-  main { flex: 1; display: flex; }
+  header input{ min-width: 220px; }
+  header button { background: white; color: var(--brand); cursor: pointer; }
+  main { flex: 1; display: flex; min-height: 0; }
   #map { flex: 3; height: 100%; }
   #side-panel {
     flex: 1;
-    background: #f4f4f4;
-    padding: 10px;
+    background: var(--card);
+    padding: 12px;
     overflow-y: auto;
-    border-left: 2px solid #ddd;
+    border-left: 2px solid #e5e7eb;
   }
-  #side-panel h2 { color: #0078ff; margin-top: 0; }
-  #side-panel input, #side-panel button { width: 100%; margin-bottom: 8px; }
+  #side-panel h2 { color: var(--brand); margin: 8px 0 10px; }
+  .field{display:flex; gap:8px; margin-bottom:8px}
+  .field input{flex:1; padding:10px 12px; border-radius:8px; border:1px solid #e5e7eb}
+  .field button{padding:10px 12px; border:none; border-radius:8px; background:var(--brand); color:#fff; cursor:pointer}
+  #route-info{font-size:14px; color:var(--muted); white-space:pre-wrap}
   footer {
-    background: #0078ff;
+    background: var(--brand);
     color: white;
     padding: 10px;
     display: flex;
@@ -63,22 +67,26 @@
   }
   footer button {
     background: white;
-    color: #0078ff;
+    color: var(--brand);
     border: none;
-    border-radius: 5px;
-    padding: 8px 12px;
+    border-radius: 8px;
+    padding: 10px 12px;
     font-weight: bold;
     cursor: pointer;
   }
   #saved-places ul { list-style: none; padding: 0; margin: 0; }
   #saved-places li {
-    padding: 6px 0;
-    border-bottom: 1px solid #ddd;
+    padding: 8px 6px;
+    border-bottom: 1px solid #eee;
     cursor: pointer;
+    display:flex; align-items:center; justify-content:space-between;
   }
-  @media (max-width: 768px) {
+  #saved-places li span.name{flex:1}
+  #saved-places li button{background:#f1f5f9; color:#0f172a; border:none; border-radius:6px; padding:6px 8px; cursor:pointer}
+  .muted{color:var(--muted)}
+  @media (max-width: 900px) {
     main { flex-direction: column; }
-    #side-panel { border-left: none; border-top: 2px solid #ddd; height: 260px; }
+    #side-panel { border-left: none; border-top: 2px solid #e5e7eb; height: 320px; }
   }
 </style>
 </head>
@@ -86,28 +94,33 @@
 <body>
 <header>
   <h2>Navigation App</h2>
-  <input id="search-box" type="text" placeholder="Search place..." />
-  <button id="search-btn">Search</button>
+  <div class="search-wrap">
+    <input id="search-box" type="text" placeholder="Search place..." />
+    <button id="search-btn">Search</button>
+  </div>
+  <button id="locate-btn">📍 My Location</button>
 </header>
 
 <main>
   <div id="map"></div>
-  <div id="side-panel">
+  <aside id="side-panel">
     <h2>Directions</h2>
-    <input id="origin" placeholder="Origin" />
-    <input id="destination" placeholder="Destination" />
-    <button id="route-btn">Get Route</button>
-    <div id="route-info"></div>
+    <div class="field"><input id="origin" placeholder="Origin" /></div>
+    <div class="field"><input id="destination" placeholder="Destination" /></div>
+    <div class="field">
+      <button id="route-btn">Get Route</button>
+      <button id="clear-btn" title="Clear route">Clear</button>
+    </div>
+    <div id="route-info" class="muted">Enter an origin and destination to get turn‑by‑turn directions.</div>
 
     <h2>Saved Places</h2>
     <div id="saved-places"><ul id="places-list"></ul></div>
-  </div>
+    <div class="field"><button id="save-btn">⭐ Save Current Pin</button></div>
+  </aside>
 </main>
 
 <footer>
-  <button id="locate-btn">📍 My Location</button>
-  <button id="save-btn">⭐ Save Current</button>
-  <button id="clear-btn">🗑 Clear Route</button>
+  <small>Map data © OpenStreetMap contributors · Routing by OSRM</small>
 </footer>
 
 <!-- Leaflet JS & Routing -->
@@ -121,10 +134,16 @@ let currentPos = null;
 function initMap() {
   map = L.map('map').setView([30.7333, 76.7794], 13); // Chandigarh default
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
     attribution: '© OpenStreetMap contributors'
   }).addTo(map);
 
-  marker = L.marker([30.7333, 76.7794]).addTo(map).bindPopup("You are here");
+  marker = L.marker([30.7333, 76.7794], { draggable: true }).addTo(map)
+            .bindPopup("Drag me or search a place");
+
+  map.on('click', (e) => {
+    marker.setLatLng(e.latlng).bindPopup(`Pinned: ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`).openPopup();
+  });
 
   document.getElementById("locate-btn").onclick = getLocation;
   document.getElementById("route-btn").onclick = showRoute;
@@ -132,68 +151,114 @@ function initMap() {
   document.getElementById("save-btn").onclick = savePlace;
   document.getElementById("search-btn").onclick = searchPlace;
 
+  // Enter to search
+  document.getElementById('search-box').addEventListener('keydown', (e)=>{ if(e.key==='Enter') searchPlace(); });
+  document.getElementById('destination').addEventListener('keydown', (e)=>{ if(e.key==='Enter') showRoute(); });
+  document.getElementById('origin').addEventListener('keydown', (e)=>{ if(e.key==='Enter') showRoute(); });
+
   loadSavedPlaces();
 }
 
 function getLocation() {
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(pos => {
-      currentPos = [pos.coords.latitude, pos.coords.longitude];
-      map.setView(currentPos, 15);
-      marker.setLatLng(currentPos).bindPopup("My Location").openPopup();
-    }, ()=>alert("Location permission denied"));
-  } else alert("Geolocation not supported");
+  if (!navigator.geolocation) { alert("Geolocation not supported"); return; }
+  navigator.geolocation.getCurrentPosition(pos => {
+    currentPos = [pos.coords.latitude, pos.coords.longitude];
+    map.setView(currentPos, 15);
+    marker.setLatLng(currentPos).bindPopup("My Location").openPopup();
+    // Autofill origin if empty
+    const origin = document.getElementById('origin');
+    if (!origin.value) origin.value = `${currentPos[0].toFixed(6)}, ${currentPos[1].toFixed(6)}`;
+  }, (err)=>{
+    alert("Couldn't get location: " + (err && err.message ? err.message : "permission denied"));
+  });
 }
 
-function searchPlace() {
+async function nominatimSearch(query){
+  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&addressdetails=1&limit=1`;
+  const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+  if(!res.ok) throw new Error('Search failed');
+  const data = await res.json();
+  return data[0] ? { lat: Number(data[0].lat), lon: Number(data[0].lon), name: data[0].display_name } : null;
+}
+
+async function searchPlace() {
   const query = document.getElementById("search-box").value.trim();
   if (!query) return;
-  fetch(https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)})
-    .then(res=>res.json())
-    .then(data=>{
-      if (data.length>0) {
-        const p = data[0];
-        const coords = [parseFloat(p.lat), parseFloat(p.lon)];
-        map.setView(coords, 15);
-        marker.setLatLng(coords).bindPopup(p.display_name).openPopup();
-      } else alert("Place not found");
-    });
+  try{
+    const p = await nominatimSearch(query);
+    if (p) {
+      const coords = [p.lat, p.lon];
+      map.setView(coords, 15);
+      marker.setLatLng(coords).bindPopup(p.name).openPopup();
+    } else alert("Place not found");
+  }catch(e){ alert('Search error: '+e.message); }
 }
 
-function showRoute() {
-  const origin = document.getElementById("origin").value;
-  const dest = document.getElementById("destination").value;
+async function resolveToLatLng(text){
+  // Accept "lat, lng" directly as well
+  const m = text.match(/\s*(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)\s*/);
+  if(m){ return { lat: Number(m[1]), lon: Number(m[2]) }; }
+  const found = await nominatimSearch(text);
+  if(!found) throw new Error('Location not found: '+text);
+  return found;
+}
+
+async function showRoute() {
+  const origin = document.getElementById("origin").value.trim();
+  const dest = document.getElementById("destination").value.trim();
   if (!origin || !dest) return alert("Enter both origin and destination");
-  fetch(https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(origin)})
-  .then(r=>r.json()).then(oData=>{
-    if(!oData[0]) return alert("Origin not found");
-    fetch(https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(dest)})
-    .then(r=>r.json()).then(dData=>{
-      if(!dData[0]) return alert("Destination not found");
-      const o=[oData[0].lat,oData[0].lon], d=[dData[0].lat,dData[0].lon];
-      if(routingControl) map.removeControl(routingControl);
-      routingControl=L.Routing.control({
-        waypoints:[L.latLng(o[0],o[1]),L.latLng(d[0],d[1])],
-        routeWhileDragging:true,
-        showAlternatives:true,
-        geocoder:L.Control.Geocoder?.nominatim()
-      }).addTo(map);
+
+  try {
+    const o = await resolveToLatLng(origin);
+    const d = await resolveToLatLng(dest);
+
+    if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+
+    routingControl = L.Routing.control({
+      waypoints: [ L.latLng(o.lat, o.lon), L.latLng(d.lat, d.lon) ],
+      routeWhileDragging: true,
+      showAlternatives: true,
+      addWaypoints: false,
+      lineOptions: { addWaypoints: false },
+      router: L.Routing.osrmv1({
+        // Public demo OSRM server (rate-limited)
+        serviceUrl: 'https://router.project-osrm.org/route/v1'
+      }),
+      createMarker: function(i, wp){
+        return L.marker(wp.latLng, { draggable: true });
+      }
+    }).addTo(map);
+
+    routingControl.on('routesfound', (e)=>{
+      const r = e.routes[0];
+      const distKm = (r.summary.totalDistance/1000).toFixed(2);
+      const timeMin = Math.round(r.summary.totalTime/60);
+      document.getElementById('route-info').textContent = `Distance: ${distKm} km\nETA: ${timeMin} min\n(Drag markers on the map to refine route)`;
     });
-  });
+
+    routingControl.on('routingerror', (e)=>{
+      document.getElementById('route-info').textContent = 'Routing error. Try different points.';
+      console.error(e);
+    });
+
+  } catch(err){
+    alert(err.message);
+  }
 }
 
 function clearRoute(){
   if(routingControl){ map.removeControl(routingControl); routingControl=null; }
+  document.getElementById('route-info').textContent = 'Route cleared.';
 }
 
 function savePlace(){
-  if(!marker.getLatLng()) return alert("No location selected");
-  const name=prompt("Enter name for this place:");
+  const ll = marker.getLatLng();
+  if(!ll){ return alert("No location pinned"); }
+  const name = prompt("Enter a name for this place:");
   if(!name) return;
-  const p=marker.getLatLng();
-  const places=JSON.parse(localStorage.getItem("savedPlaces")||"[]");
-  places.push({name:name,lat:p.lat,lng:p.lng});
-  localStorage.setItem("savedPlaces",JSON.stringify(places));
+  const places = JSON.parse(localStorage.getItem("savedPlaces")||"[]");
+  places.push({name, lat: ll.lat, lng: ll.lng});
+  localStorage.setItem("savedPlaces", JSON.stringify(places));
   loadSavedPlaces();
 }
 
@@ -201,13 +266,32 @@ function loadSavedPlaces(){
   const list=document.getElementById("places-list");
   list.innerHTML="";
   const places=JSON.parse(localStorage.getItem("savedPlaces")||"[]");
+  if(!places.length){
+    const li=document.createElement('li');
+    li.className='muted';
+    li.textContent='No saved places yet';
+    list.appendChild(li);
+    return;
+  }
   places.forEach((p,i)=>{
     const li=document.createElement("li");
-    li.textContent=p.name;
-    li.onclick=()=>{
+    const nameSpan=document.createElement('span');
+    nameSpan.className='name';
+    nameSpan.textContent=p.name;
+    nameSpan.onclick=()=>{
       map.setView([p.lat,p.lng],15);
       marker.setLatLng([p.lat,p.lng]).bindPopup(p.name).openPopup();
     };
+    const delBtn=document.createElement('button');
+    delBtn.textContent='Delete';
+    delBtn.onclick=()=>{
+      const places=JSON.parse(localStorage.getItem("savedPlaces")||"[]");
+      places.splice(i,1);
+      localStorage.setItem("savedPlaces", JSON.stringify(places));
+      loadSavedPlaces();
+    };
+    li.appendChild(nameSpan);
+    li.appendChild(delBtn);
     list.appendChild(li);
   });
 }
